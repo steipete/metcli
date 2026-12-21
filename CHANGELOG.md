@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased
+
 ## 0.1.4 - 2026-12-21
 
 **Highlights:** Keep feed images when the largest size has no URL, report failed JSON and URL writes, and include Go security fixes for HTTP and MIME.
