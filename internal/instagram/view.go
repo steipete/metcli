@@ -3,6 +3,7 @@ package instagram
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"image"
 	_ "image/jpeg"
@@ -18,13 +19,28 @@ import (
 )
 
 type Item struct {
-	URL       string
-	Kind      string
-	IsVideo   bool
-	Shortcode string
-	TakenAt   int64
-	Username  string
-	Caption   string
+	URL       string `json:"url"`
+	Kind      string `json:"kind"`
+	IsVideo   bool   `json:"is_video"`
+	Shortcode string `json:"shortcode,omitempty"`
+	TakenAt   int64  `json:"taken_at,omitempty"`
+	Username  string `json:"username,omitempty"`
+	Caption   string `json:"caption,omitempty"`
+}
+
+func WriteJSON(out io.Writer, items []Item) error {
+	encoder := json.NewEncoder(out)
+	encoder.SetIndent("", "  ")
+	return encoder.Encode(items)
+}
+
+func WriteURLs(out io.Writer, items []Item) error {
+	for _, item := range items {
+		if _, err := fmt.Fprintln(out, item.URL); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func ParseUsername(input string) string {
@@ -42,11 +58,8 @@ func ParseUsername(input string) string {
 	if err != nil {
 		return input
 	}
-	segments := strings.Split(strings.Trim(parsed.Path, "/"), "/")
-	if len(segments) == 0 {
-		return ""
-	}
-	return segments[0]
+	username, _, _ := strings.Cut(strings.Trim(parsed.Path, "/"), "/")
+	return username
 }
 
 func BuildItems(profile Profile, includeAvatar bool, includeVideos bool) []Item {
@@ -83,8 +96,7 @@ func BuildItems(profile Profile, includeAvatar bool, includeVideos bool) []Item 
 	return items
 }
 
-func InlineName(item Item) string {
-	base := item.Shortcode
+func InlineName(base string) string {
 	if base == "" {
 		base = "instagram"
 	}

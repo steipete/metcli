@@ -81,7 +81,7 @@ For a non-publishing check, run the workflow on the current protected main head 
 gh workflow run release-unified.yml --ref main -f version=0.1.3 -f dry_run=true
 ```
 
-The dry run builds, signs and verifies the main commit without creating a tag or release. Xcode 27 runners verify both architectures, including Intel under Rosetta.
+The dry run builds, signs and verifies the main commit without creating a tag or release. The dry run verifies the signed archives for both architectures and checks that Rosetta is available. The separate macOS CI job runs each Intel snapshot binary with `--version` under Rosetta. Also run each signed Intel CLI with `arch -x86_64 ./<binary> --version` when verifying the downloaded archives.
 
 For an approved new release, use the prepared version throughout. After the dry run passes, check local and remote tags and `gh release list --limit 3 --json tagName`. Stop if the proposed tag or release exists. Create an SSH-signed annotated `v<version>` tag at the verified release-prep merge commit with the fleet release key, verify it with `.github/release-allowed-signers`, then push it. Dispatch the same workflow from protected `main` with the prepared version and `dry_run=false`. The workflow requires the signed tag and rebuilds its frozen source. Pushing a tag alone does not publish.
 

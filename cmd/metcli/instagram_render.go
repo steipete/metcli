@@ -8,9 +8,7 @@ import (
 	"image"
 	imagedraw "image/draw"
 	"image/png"
-	"math"
 	"os"
-	"path"
 	"strings"
 
 	"github.com/steipete/metcli/internal/inline"
@@ -19,60 +17,34 @@ import (
 	"golang.org/x/term"
 )
 
-type gridOptions struct {
-	GridCols  int
-	ThumbCols int
-	ThumbPx   int
-	PaddingPx int
-	PageSize  int
-}
-
-func renderGrid(items []instagram.Item, username string, cookies instagram.CookieBundle, opts gridOptions) {
+func (opts GridFlags) renderGrid(items []instagram.Item, username string, cookies instagram.CookieBundle, pageSize int) error {
 	protocol := inline.Detect()
 	if protocol == inline.ProtocolNone {
-		for _, item := range items {
-			_, _ = fmt.Fprintln(os.Stdout, item.URL)
-		}
-		return
+		return instagram.WriteURLs(os.Stdout, items)
 	}
 
-	gridCols := opts.GridCols
-	thumbPx := opts.ThumbPx
-	if thumbPx < 64 {
-		thumbPx = 64
-	}
-	paddingPx := opts.PaddingPx
-	if paddingPx < 0 {
-		paddingPx = 0
-	}
-
+	gridCols := max(1, opts.GridCols)
+	thumbPx := max(64, opts.ThumbPx)
+	paddingPx := max(0, opts.PaddingPx)
+	cellAspect := inline.CellAspectRatio()
 	thumbCols := opts.ThumbCols
 	if thumbCols <= 0 {
-		thumbCols = autoThumbCols(gridCols)
-	}
-	if gridCols <= 0 {
-		gridCols = 1
+		thumbCols = autoThumbCols(opts.GridCols)
 	}
 
-	pageSize := opts.PageSize
 	if pageSize <= 0 {
-		pageSize = autoPageSize(gridCols, thumbCols, thumbPx, inline.CellAspectRatio("METCLI_CELL_ASPECT", 0.5))
+		pageSize = autoPageSize(gridCols, thumbCols, thumbPx, cellAspect)
 	}
 	if pageSize <= 0 {
 		pageSize = len(items)
 	}
 
 	writer := bufio.NewWriter(os.Stdout)
-	defer writer.Flush()
 
 	client := instagram.ImageClient()
 	nextID := uint32(1)
 	for start := 0; start < len(items); start += pageSize {
-		end := start + pageSize
-		if end > len(items) {
-			end = len(items)
-		}
-		pageItems := items[start:end]
+		pageItems := items[start:min(start+pageSize, len(items))]
 		images := make([]image.Image, 0, len(pageItems))
 		for _, item := range pageItems {
 			data, _, _, err := instagram.DownloadImage(context.Background(), client, item.URL, username, cookies)
@@ -92,17 +64,14 @@ func renderGrid(items []instagram.Item, username string, cookies instagram.Cooki
 			continue
 		}
 
-		pageCols := gridCols
-		if pageCols > len(images) {
-			pageCols = len(images)
-		}
+		pageCols := min(gridCols, len(images))
 		gridPNG, gridWidth, gridHeight, err := buildGridPNG(images, pageCols, thumbPx, paddingPx)
 		if err != nil {
 			_, _ = fmt.Fprintf(os.Stderr, "[metcli] %s\n", err.Error())
 			continue
 		}
 		colsCells := pageCols * thumbCols
-		rowsCells := estimateRows(colsCells, gridWidth, gridHeight, inline.CellAspectRatio("METCLI_CELL_ASPECT", 0.5))
+		rowsCells := inline.EstimateRows(colsCells, gridWidth, gridHeight, cellAspect)
 
 		switch protocol {
 		case inline.ProtocolIterm:
@@ -116,15 +85,13 @@ func renderGrid(items []instagram.Item, username string, cookies instagram.Cooki
 		case inline.ProtocolKitty:
 			inline.SendKittyPNG(writer, nextID, gridPNG, colsCells, rowsCells)
 			nextID++
-		default:
-			for _, item := range items {
-				_, _ = fmt.Fprintln(os.Stdout, item.URL)
-			}
-			return
 		}
 		advanceCursor(writer, rowsCells)
-		_ = writer.Flush()
+		if err := writer.Flush(); err != nil {
+			return err
+		}
 	}
+	return nil
 }
 
 func (cmd *InstagramHomeCmd) runInlineStream(ctx context.Context) error {
@@ -133,17 +100,16 @@ func (cmd *InstagramHomeCmd) runInlineStream(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	printWarnings("[metcli]", warnings)
+	printWarnings(warnings)
 
 	protocol := inline.Detect()
 	cols := cmd.ThumbCols
 	if cols <= 0 {
 		cols = autoStreamCols()
 	}
-	cellAspect := inline.CellAspectRatio("METCLI_CELL_ASPECT", 0.5)
+	cellAspect := inline.CellAspectRatio()
 
 	writer := bufio.NewWriter(os.Stdout)
-	defer writer.Flush()
 
 	client := instagram.ImageClient()
 	nextID := uint32(1)
@@ -153,19 +119,14 @@ func (cmd *InstagramHomeCmd) runInlineStream(ctx context.Context) error {
 			return nil
 		}
 
-		if protocol == inline.ProtocolNone {
-			if cmd.Text {
-				renderItemText(writer, item)
-			}
-			_, _ = fmt.Fprintln(writer, item.URL)
-			_, _ = fmt.Fprintln(writer)
-			_ = writer.Flush()
-			rendered++
-			return nil
-		}
-
 		if cmd.Text {
 			renderItemText(writer, item)
+		}
+		if protocol == inline.ProtocolNone {
+			_, _ = fmt.Fprintln(writer, item.URL)
+			_, _ = fmt.Fprintln(writer)
+			rendered++
+			return writer.Flush()
 		}
 
 		data, width, height, err := instagram.DownloadImage(ctx, client, item.URL, item.Username, cookies)
@@ -192,15 +153,12 @@ func (cmd *InstagramHomeCmd) runInlineStream(ctx context.Context) error {
 			height = 1
 		}
 
-		rows := estimateRows(cols, width, height, cellAspect)
-		if rows < 1 {
-			rows = 1
-		}
+		rows := inline.EstimateRows(cols, width, height, cellAspect)
 
 		switch protocol {
 		case inline.ProtocolIterm:
 			inline.SendItermInline(writer, inline.ItermFile{
-				Name:        inlineName(item.Shortcode),
+				Name:        instagram.InlineName(strings.TrimSpace(item.Shortcode)),
 				Data:        data,
 				WidthCells:  cols,
 				HeightCells: rows,
@@ -209,17 +167,21 @@ func (cmd *InstagramHomeCmd) runInlineStream(ctx context.Context) error {
 		case inline.ProtocolKitty:
 			inline.SendKittyPNG(writer, nextID, data, cols, rows)
 			nextID++
-		default:
-			_, _ = fmt.Fprintln(os.Stdout, item.URL)
-			return nil
 		}
 
 		advanceCursor(writer, rows)
 		_, _ = fmt.Fprintln(writer)
-		_ = writer.Flush()
 		rendered++
-		return nil
+		return writer.Flush()
 	})
+	return finishHomeFeed(writer, rendered, err)
+}
+
+func finishHomeFeed(writer *bufio.Writer, rendered int, err error) error {
+	// Flush retains the first write error, even after some items were printed.
+	if writeErr := writer.Flush(); writeErr != nil {
+		return writeErr
+	}
 	if err != nil {
 		if rendered == 0 {
 			return err
@@ -259,19 +221,7 @@ func stripTerminalControls(input string) string {
 }
 
 func compactWhitespace(input string) string {
-	fields := strings.Fields(strings.TrimSpace(input))
-	if len(fields) == 0 {
-		return ""
-	}
-	return strings.Join(fields, " ")
-}
-
-func inlineName(shortcode string) string {
-	name := strings.TrimSpace(shortcode)
-	if name == "" {
-		name = "instagram"
-	}
-	return path.Base(name + ".img")
+	return strings.Join(strings.Fields(input), " ")
 }
 
 func autoStreamCols() int {
@@ -279,20 +229,14 @@ func autoStreamCols() int {
 	if err != nil || width <= 0 {
 		return 80
 	}
-	if width < 20 {
-		return width
-	}
-	if width > 100 {
-		return 100
-	}
-	return width
+	return min(width, 100)
 }
 
 func buildGridPNG(images []image.Image, cols, thumbPx, paddingPx int) ([]byte, int, int, error) {
 	if len(images) == 0 {
 		return nil, 0, 0, fmt.Errorf("no images")
 	}
-	rows := int(math.Ceil(float64(len(images)) / float64(cols)))
+	rows := (len(images)-1)/cols + 1
 	width := cols*thumbPx + (cols-1)*paddingPx
 	height := rows*thumbPx + (rows-1)*paddingPx
 	canvas := image.NewRGBA(image.Rect(0, 0, width, height))
@@ -325,10 +269,7 @@ func cropSquare(img image.Image) image.Image {
 	bounds := img.Bounds()
 	width := bounds.Dx()
 	height := bounds.Dy()
-	size := width
-	if height < size {
-		size = height
-	}
+	size := min(width, height)
 	x0 := bounds.Min.X + (width-size)/2
 	y0 := bounds.Min.Y + (height-size)/2
 	rect := image.Rect(x0, y0, x0+size, y0+size)
@@ -342,18 +283,6 @@ func cropSquare(img image.Image) image.Image {
 	return dst
 }
 
-func estimateRows(colsCells, widthPx, heightPx int, cellAspect float64) int {
-	if colsCells <= 0 || widthPx <= 0 || heightPx <= 0 {
-		return 0
-	}
-	aspect := float64(heightPx) / float64(widthPx)
-	rows := float64(colsCells) * aspect * cellAspect
-	if rows < 1 {
-		rows = 1
-	}
-	return int(math.Round(rows))
-}
-
 func autoThumbCols(gridCols int) int {
 	if gridCols <= 0 {
 		return 12
@@ -362,11 +291,7 @@ func autoThumbCols(gridCols int) int {
 	if err != nil || width <= 0 {
 		return 12
 	}
-	thumbCols := width / gridCols
-	if thumbCols < 6 {
-		return 6
-	}
-	return thumbCols
+	return max(width/gridCols, 6)
 }
 
 func autoPageSize(gridCols, thumbCols, thumbPx int, cellAspect float64) int {
@@ -377,15 +302,11 @@ func autoPageSize(gridCols, thumbCols, thumbPx int, cellAspect float64) int {
 	if err != nil || rows <= 0 {
 		return gridCols * 8
 	}
-	thumbRows := estimateRows(thumbCols, thumbPx, thumbPx, cellAspect)
+	thumbRows := inline.EstimateRows(thumbCols, thumbPx, thumbPx, cellAspect)
 	if thumbRows <= 0 {
 		return gridCols * 8
 	}
-	maxTileRows := rows / thumbRows
-	if maxTileRows < 1 {
-		maxTileRows = 1
-	}
-	return gridCols * maxTileRows
+	return gridCols * max(1, rows/thumbRows)
 }
 
 func advanceCursor(out *bufio.Writer, rows int) {

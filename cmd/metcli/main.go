@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -26,30 +25,36 @@ type InstagramCmd struct {
 	URLs    InstagramURLsCmd    `cmd:"" name:"urls" help:"List profile image URLs"`
 }
 
+type FormatFlags struct {
+	Inline bool `help:"shorthand for --format inline"`
+	URL    bool `help:"shorthand for --format url"`
+	JSON   bool `help:"shorthand for --format json"`
+}
+
+type GridFlags struct {
+	GridCols  int `help:"grid columns" default:"4"`
+	ThumbCols int `help:"thumb width in cells (0 = auto)" default:"0"`
+	ThumbPx   int `help:"thumbnail size in px" default:"256"`
+	PaddingPx int `help:"padding between thumbs in px" default:"8"`
+}
+
 type InstagramProfileCmd struct {
-	User          string `arg:"" optional:"" name:"user" help:"Username or profile URL"`
-	Format        string `help:"auto|inline|url|json" default:"auto"`
-	Inline        bool   `help:"shorthand for --format inline"`
-	URL           bool   `help:"shorthand for --format url"`
-	JSON          bool   `help:"shorthand for --format json"`
+	User   string `arg:"" optional:"" name:"user" help:"Username or profile URL"`
+	Format string `help:"auto|inline|url|json" default:"auto"`
+	FormatFlags
 	Max           int    `help:"max items (0 = all)" default:"0"`
 	Avatar        bool   `help:"include profile picture" default:"true" negatable:""`
 	IncludeVideos bool   `help:"include video thumbnails" default:"true" negatable:""`
 	Profile       string `help:"Chrome profile name/dir or Cookies DB path"`
 	Names         string `help:"comma-separated cookie names"`
-	GridCols      int    `help:"grid columns" default:"4"`
-	ThumbCols     int    `help:"thumb width in cells (0 = auto)" default:"0"`
-	ThumbPx       int    `help:"thumbnail size in px" default:"256"`
-	PaddingPx     int    `help:"padding between thumbs in px" default:"8"`
-	PageSize      int    `help:"images per grid page (0 = auto)" default:"0"`
+	GridFlags
+	PageSize int `help:"images per grid page (0 = auto)" default:"0"`
 }
 
 type InstagramFeedCmd struct {
-	User          string `arg:"" optional:"" name:"user" help:"Username or profile URL"`
-	Format        string `help:"url|inline|json" default:"url"`
-	Inline        bool   `help:"shorthand for --format inline"`
-	URL           bool   `help:"shorthand for --format url"`
-	JSON          bool   `help:"shorthand for --format json"`
+	User   string `arg:"" optional:"" name:"user" help:"Username or profile URL"`
+	Format string `help:"url|inline|json" default:"url"`
+	FormatFlags
 	Max           int    `help:"max items (0 = all)" default:"0"`
 	Avatar        bool   `help:"include profile picture" default:"true" negatable:""`
 	IncludeVideos bool   `help:"include video thumbnails" default:"true" negatable:""`
@@ -57,11 +62,8 @@ type InstagramFeedCmd struct {
 	PageSize      int    `help:"items per API page (1-50)" default:"50"`
 	Profile       string `help:"Chrome profile name/dir or Cookies DB path"`
 	Names         string `help:"comma-separated cookie names"`
-	GridCols      int    `help:"grid columns" default:"4"`
-	ThumbCols     int    `help:"thumb width in cells (0 = auto)" default:"0"`
-	ThumbPx       int    `help:"thumbnail size in px" default:"256"`
-	PaddingPx     int    `help:"padding between thumbs in px" default:"8"`
-	PageGridSize  int    `help:"images per grid page (0 = auto)" default:"0"`
+	GridFlags
+	PageGridSize int `help:"images per grid page (0 = auto)" default:"0"`
 }
 
 type InstagramURLsCmd struct {
@@ -76,68 +78,49 @@ type InstagramURLsCmd struct {
 }
 
 type InstagramHomeCmd struct {
-	Format        string `help:"url|inline|json" default:"inline"`
-	Inline        bool   `help:"shorthand for --format inline"`
-	URL           bool   `help:"shorthand for --format url"`
-	JSON          bool   `help:"shorthand for --format json"`
+	Format string `help:"url|inline|json" default:"inline"`
+	FormatFlags
 	Max           int    `help:"max items (0 = all)" default:"0"`
 	IncludeVideos bool   `help:"include video thumbnails" default:"true" negatable:""`
 	Text          bool   `help:"show username + caption" default:"true" negatable:""`
 	PageSize      int    `help:"items per API page (1-50)" default:"50"`
 	Profile       string `help:"Chrome profile name/dir or Cookies DB path"`
 	Names         string `help:"comma-separated cookie names"`
-	GridCols      int    `help:"grid columns" default:"4"`
-	ThumbCols     int    `help:"thumb width in cells (0 = auto)" default:"0"`
-	ThumbPx       int    `help:"thumbnail size in px" default:"256"`
-	PaddingPx     int    `help:"padding between thumbs in px" default:"8"`
-	PageGridSize  int    `help:"images per grid page (0 = auto)" default:"0"`
-}
-
-type outputItem struct {
-	URL       string `json:"url"`
-	Kind      string `json:"kind"`
-	IsVideo   bool   `json:"is_video"`
-	Shortcode string `json:"shortcode,omitempty"`
-	TakenAt   int64  `json:"taken_at,omitempty"`
-	Username  string `json:"username,omitempty"`
-	Caption   string `json:"caption,omitempty"`
+	GridFlags
+	PageGridSize int `help:"images per grid page (0 = auto)" default:"0"`
 }
 
 func main() {
-	cli := CLI{}
+	var cli CLI
 	ctx := kong.Parse(&cli, kong.Name("metcli"), kong.UsageOnError(), kong.Vars{"version": "metcli " + version.Version})
-	switch cmd := ctx.Command(); cmd {
-	case "instagram profile <user>":
-		if err := cli.Instagram.Profile.Run(); err != nil {
-			fail(err)
-		}
-	case "instagram profile":
-		if err := cli.Instagram.Profile.Run(); err != nil {
-			fail(err)
-		}
-	case "instagram feed <user>":
-		if err := cli.Instagram.Feed.Run(); err != nil {
-			fail(err)
-		}
-	case "instagram feed":
-		if err := cli.Instagram.Feed.Run(); err != nil {
-			fail(err)
-		}
-	case "instagram home":
-		if err := cli.Instagram.Home.Run(); err != nil {
-			fail(err)
-		}
-	case "instagram urls <user>":
-		if err := cli.Instagram.URLs.Run(); err != nil {
-			fail(err)
-		}
-	case "instagram urls":
-		if err := cli.Instagram.URLs.Run(); err != nil {
-			fail(err)
-		}
-	default:
-		fail(fmt.Errorf("unknown command: %s", cmd))
+	if err := ctx.Run(); err != nil {
+		fail(err)
 	}
+}
+
+func (flags FormatFlags) resolveFormat(raw string, allowAuto bool) (string, error) {
+	switch {
+	case flags.JSON:
+		return "json", nil
+	case flags.URL:
+		return "url", nil
+	case flags.Inline:
+		return "inline", nil
+	}
+
+	format := strings.ToLower(strings.TrimSpace(raw))
+	switch format {
+	case "inline", "url", "json":
+		return format, nil
+	case "auto":
+		if allowAuto {
+			if term.IsTerminal(int(os.Stdout.Fd())) && inline.Detect() != inline.ProtocolNone {
+				return "inline", nil
+			}
+			return "url", nil
+		}
+	}
+	return "", fmt.Errorf("unsupported format: %s", format)
 }
 
 func (cmd *InstagramProfileCmd) Run() error {
@@ -145,85 +128,21 @@ func (cmd *InstagramProfileCmd) Run() error {
 	if username == "" {
 		return fmt.Errorf("username or profile URL required")
 	}
-
-	format := strings.ToLower(strings.TrimSpace(cmd.Format))
-	if cmd.Inline {
-		format = "inline"
-	}
-	if cmd.URL {
-		format = "url"
-	}
-	if cmd.JSON {
-		format = "json"
-	}
-	if format == "auto" {
-		if isTerminal(os.Stdout) && inline.Detect() != inline.ProtocolNone {
-			format = "inline"
-		} else {
-			format = "url"
-		}
-	}
-	if format != "inline" && format != "url" && format != "json" {
-		return fmt.Errorf("unsupported format: %s", format)
-	}
-
-	ctx := context.Background()
-	cookies, items, warnings, err := loadInstagramItems(
-		ctx,
-		username,
-		cmd.Profile,
-		cmd.Names,
-		"api",
-		50,
-		cmd.Max,
-		cmd.Avatar,
-		cmd.IncludeVideos,
-	)
+	format, err := cmd.resolveFormat(cmd.Format, true)
 	if err != nil {
 		return err
 	}
-	printWarnings("[metcli]", warnings)
-	if len(items) == 0 {
-		_, _ = fmt.Fprintln(os.Stderr, "[metcli] no images to render")
-		return nil
-	}
 
-	switch format {
-	case "json":
-		payload := make([]outputItem, 0, len(items))
-		for _, item := range items {
-			payload = append(payload, outputItem{
-				URL:       item.URL,
-				Kind:      item.Kind,
-				IsVideo:   item.IsVideo,
-				Shortcode: item.Shortcode,
-				TakenAt:   item.TakenAt,
-				Username:  item.Username,
-				Caption:   item.Caption,
-			})
-		}
-		encoded, err := json.MarshalIndent(payload, "", "  ")
-		if err != nil {
-			return err
-		}
-		_, _ = fmt.Fprintln(os.Stdout, string(encoded))
-	case "url":
-		for _, item := range items {
-			_, _ = fmt.Fprintln(os.Stdout, item.URL)
-		}
-	case "inline":
-		renderGrid(items, username, cookies, gridOptions{
-			GridCols:  cmd.GridCols,
-			ThumbCols: cmd.ThumbCols,
-			ThumbPx:   cmd.ThumbPx,
-			PaddingPx: cmd.PaddingPx,
-			PageSize:  cmd.PageSize,
-		})
-	default:
-		return fmt.Errorf("unsupported format: %s", format)
+	cookies, items, warnings, err := loadInstagramItems(context.Background(), username, cmd.Profile, cmd.Names,
+		"api", 50, cmd.Max, cmd.Avatar, cmd.IncludeVideos)
+	if err != nil {
+		return err
 	}
-
-	return nil
+	printWarnings(warnings)
+	if format == "inline" && len(items) > 0 {
+		return cmd.renderGrid(items, username, cookies, cmd.PageSize)
+	}
+	return printItems(format, items)
 }
 
 func (cmd *InstagramFeedCmd) Run() error {
@@ -231,78 +150,20 @@ func (cmd *InstagramFeedCmd) Run() error {
 	if username == "" {
 		return fmt.Errorf("username or profile URL required")
 	}
-
-	format := strings.ToLower(strings.TrimSpace(cmd.Format))
-	if cmd.Inline {
-		format = "inline"
-	}
-	if cmd.URL {
-		format = "url"
-	}
-	if cmd.JSON {
-		format = "json"
-	}
-	if format != "inline" && format != "url" && format != "json" {
-		return fmt.Errorf("unsupported format: %s", format)
-	}
-
-	ctx := context.Background()
-	cookies, items, warnings, err := loadInstagramItems(
-		ctx,
-		username,
-		cmd.Profile,
-		cmd.Names,
-		cmd.Source,
-		cmd.PageSize,
-		cmd.Max,
-		cmd.Avatar,
-		cmd.IncludeVideos,
-	)
+	format, err := cmd.resolveFormat(cmd.Format, false)
 	if err != nil {
 		return err
 	}
-	printWarnings("[metcli]", warnings)
-	if len(items) == 0 {
-		_, _ = fmt.Fprintln(os.Stderr, "[metcli] no images to render")
-		return nil
+	cookies, items, warnings, err := loadInstagramItems(context.Background(), username, cmd.Profile, cmd.Names,
+		cmd.Source, cmd.PageSize, cmd.Max, cmd.Avatar, cmd.IncludeVideos)
+	if err != nil {
+		return err
 	}
-
-	switch format {
-	case "json":
-		payload := make([]outputItem, 0, len(items))
-		for _, item := range items {
-			payload = append(payload, outputItem{
-				URL:       item.URL,
-				Kind:      item.Kind,
-				IsVideo:   item.IsVideo,
-				Shortcode: item.Shortcode,
-				TakenAt:   item.TakenAt,
-				Username:  item.Username,
-				Caption:   item.Caption,
-			})
-		}
-		encoded, err := json.MarshalIndent(payload, "", "  ")
-		if err != nil {
-			return err
-		}
-		_, _ = fmt.Fprintln(os.Stdout, string(encoded))
-	case "url":
-		for _, item := range items {
-			_, _ = fmt.Fprintln(os.Stdout, item.URL)
-		}
-	case "inline":
-		renderGrid(items, username, cookies, gridOptions{
-			GridCols:  cmd.GridCols,
-			ThumbCols: cmd.ThumbCols,
-			ThumbPx:   cmd.ThumbPx,
-			PaddingPx: cmd.PaddingPx,
-			PageSize:  cmd.PageGridSize,
-		})
-	default:
-		return fmt.Errorf("unsupported format: %s", format)
+	printWarnings(warnings)
+	if format == "inline" && len(items) > 0 {
+		return cmd.renderGrid(items, username, cookies, cmd.PageGridSize)
 	}
-
-	return nil
+	return printItems(format, items)
 }
 
 func (cmd *InstagramURLsCmd) Run() error {
@@ -310,93 +171,42 @@ func (cmd *InstagramURLsCmd) Run() error {
 	if username == "" {
 		return fmt.Errorf("username or profile URL required")
 	}
-
-	ctx := context.Background()
-	_, items, warnings, err := loadInstagramItems(
-		ctx,
-		username,
-		cmd.Profile,
-		cmd.Names,
-		cmd.Source,
-		cmd.PageSize,
-		cmd.Max,
-		cmd.Avatar,
-		cmd.IncludeVideos,
-	)
+	_, items, warnings, err := loadInstagramItems(context.Background(), username, cmd.Profile, cmd.Names,
+		cmd.Source, cmd.PageSize, cmd.Max, cmd.Avatar, cmd.IncludeVideos)
 	if err != nil {
 		return err
 	}
-	printWarnings("[metcli]", warnings)
-	for _, item := range items {
-		_, _ = fmt.Fprintln(os.Stdout, item.URL)
-	}
-	return nil
+	printWarnings(warnings)
+	return instagram.WriteURLs(os.Stdout, items)
 }
 
 func (cmd *InstagramHomeCmd) Run() error {
-	format := strings.ToLower(strings.TrimSpace(cmd.Format))
-	if cmd.Inline {
-		format = "inline"
-	}
-	if cmd.URL {
-		format = "url"
-	}
-	if cmd.JSON {
-		format = "json"
-	}
-	if format != "inline" && format != "url" && format != "json" {
-		return fmt.Errorf("unsupported format: %s", format)
+	format, err := cmd.resolveFormat(cmd.Format, false)
+	if err != nil {
+		return err
 	}
 
 	ctx := context.Background()
 	if format == "inline" {
 		return cmd.runInlineStream(ctx)
 	}
-	_, items, warnings, err := loadHomeItems(
-		ctx,
-		cmd.Profile,
-		cmd.Names,
-		cmd.PageSize,
-		cmd.Max,
-		cmd.IncludeVideos,
-	)
+	_, items, warnings, err := loadHomeItems(ctx, cmd.Profile, cmd.Names, cmd.PageSize, cmd.Max, cmd.IncludeVideos)
 	if err != nil {
 		return err
 	}
-	printWarnings("[metcli]", warnings)
+	printWarnings(warnings)
+	return printItems(format, items)
+}
+
+func printItems(format string, items []instagram.Item) error {
 	if len(items) == 0 {
-		_, _ = fmt.Fprintln(os.Stderr, "[metcli] no images to render")
+		fmt.Fprintln(os.Stderr, "[metcli] no images to render")
 		return nil
 	}
-
-	switch format {
-	case "json":
-		payload := make([]outputItem, 0, len(items))
-		for _, item := range items {
-			payload = append(payload, outputItem{
-				URL:       item.URL,
-				Kind:      item.Kind,
-				IsVideo:   item.IsVideo,
-				Shortcode: item.Shortcode,
-				TakenAt:   item.TakenAt,
-				Username:  item.Username,
-				Caption:   item.Caption,
-			})
-		}
-		encoded, err := json.MarshalIndent(payload, "", "  ")
-		if err != nil {
-			return err
-		}
-		_, _ = fmt.Fprintln(os.Stdout, string(encoded))
-	case "url":
-		for _, item := range items {
-			_, _ = fmt.Fprintln(os.Stdout, item.URL)
-		}
-	default:
-		return fmt.Errorf("unsupported format: %s", format)
+	if format == "json" {
+		return instagram.WriteJSON(os.Stdout, items)
 	}
-
-	return nil
+	return instagram.WriteURLs(os.Stdout, items)
 }
 
 func loadInstagramItems(
@@ -503,15 +313,11 @@ func parseNames(raw string) []string {
 	return out
 }
 
-func isTerminal(w *os.File) bool {
-	return term.IsTerminal(int(w.Fd()))
-}
-
-func printWarnings(prefix string, warnings []string) {
+func printWarnings(warnings []string) {
 	if len(warnings) == 0 {
 		return
 	}
-	_, _ = fmt.Fprintf(os.Stderr, "%s warnings:\n", prefix)
+	_, _ = fmt.Fprintln(os.Stderr, "[metcli] warnings:")
 	for _, warning := range warnings {
 		_, _ = fmt.Fprintf(os.Stderr, "- %s\n", warning)
 	}

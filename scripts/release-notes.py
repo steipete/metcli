@@ -1,4 +1,4 @@
-"""Print the finalized changelog section and download links for a release tag."""
+"""Print the finalized changelog section for a release tag."""
 
 from pathlib import Path
 import re

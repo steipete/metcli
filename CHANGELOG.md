@@ -2,7 +2,10 @@
 
 ## Unreleased
 
+- Keep feed images when the largest candidate lacks a URL, and use the default terminal cell aspect ratio for NaN.
+- Report failed JSON and URL writes instead of silently losing output.
 - Update Sweetcookie to 0.2.0 and use Go 1.27.5 for source builds and 1.26.12 for macOS 12-compatible releases.
+
 ## 0.1.3 - 2026-11-15
 
 **Highlights:** Harden Instagram home-feed output against terminal control sequences and update compatible dependencies and Go toolchains.
