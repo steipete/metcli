@@ -18,8 +18,8 @@ go install github.com/steipete/metcli/cmd/ig-profile@v0.1.3
 ```
 
 The source language minimum remains Go 1.25.0; `go.mod` selects patched Go
-1.27.4. CI tests Go 1.26.11 and 1.27.4. Release builds and Xcode 27 release checks
-use patched Go 1.26.11 to retain macOS 12 support and smoke-test Intel binaries
+1.27.5. CI tests Go 1.26.12 and 1.27.5. Release builds and Xcode 27 release checks
+use patched Go 1.26.12 to retain macOS 12 support and smoke-test Intel binaries
 under Rosetta.
 
 ```sh

@@ -2,7 +2,7 @@
 
 `.github/workflows/release-unified.yml` calls the shared
 [Go CLI archetype](https://github.com/openclaw/release-workflows) pinned to
-v1.11.8 (`fc49859568b3781af7663bee48c003fd987dc08b`). It publishes six platform
+v1.13.1 (`99313604435007b1bf10d809cf997a12458001e5`). It publishes six platform
 archives containing `metcli`, `ig-cookies`, and `ig-profile`, preserving
 `metcli_<version>_<os>_<arch>.tar.gz` (Windows: `.zip`) and `checksums.txt`.
 Archives also retain `CHANGELOG.md`, `LICENSE`, and `README.md`.
@@ -44,7 +44,7 @@ Start with clean, synchronized `main` and create a release branch. Set
 the current changelog section with the local date and a `**Highlights:**` line.
 Keep every entry and credit.
 
-Release builds use security-patched Go 1.26.11, `CGO_ENABLED=0`, and
+Release builds use security-patched Go 1.26.12, `CGO_ENABLED=0`, and
 `MACOSX_DEPLOYMENT_TARGET=12.0`. Build on macOS so every Darwin GoReleaser
 post-build hook can inspect `otool -l`; it requires every binary and architecture
 to report exactly macOS 12.0. Go currently sets that minimum for pure-Go builds;
@@ -54,45 +54,36 @@ the environment variable alone is not proof. If CGO is introduced, also set
 Run the local gate on macOS, substituting the intended version:
 
 ```sh
-export GOTOOLCHAIN=go1.26.11
+export GOTOOLCHAIN=go1.26.12
 test -z "$(gofmt -l .)"
 go mod tidy
 git diff --exit-code -- go.mod go.sum
 make test build
 go vet ./...
 go build -o bin/ ./cmd/...
-python3 scripts/smoke.py bin 0.1.2
+python3 scripts/smoke.py bin 0.1.3
 python3 -m unittest discover -s scripts -p 'test_*.py'
-python3 scripts/release-notes.py v0.1.2
+python3 scripts/release-notes.py v0.1.3
 actionlint
 goreleaser check
 goreleaser build --snapshot --clean --parallelism=2
 ```
 
-Also run build, test, and smoke with `GOTOOLCHAIN=go1.27.4`. Review through P2,
+Also run build, test, and smoke with `GOTOOLCHAIN=go1.27.5`. Review through P2,
 land preparation through a squash-merged PR, and wait for green CI on the exact
 resulting `main` commit.
 
 ## Publish
 
-Release dispatches default to `dry_run: true`. To build, sign, and independently verify the selected main commit without creating tags or releases, use `gh workflow run release-unified.yml --ref main -f version=0.1.2 -f dry_run=true`. Xcode 27 runners verify both architectures, with Intel execution under Rosetta.
-
-Check local and remote tags and `gh release list --limit 3 --json tagName`
-immediately before dispatch; stop if the intended version already exists.
-After pushing the verified signed tag, dispatch the caller at the current
-protected `main` head:
+For a non-publishing check, run the workflow on the current protected main head with its current version.
 
 ```sh
-gh workflow run release-unified.yml --ref main -f version=0.1.2 -f dry_run=false
+gh workflow run release-unified.yml --ref main -f version=0.1.3 -f dry_run=true
 ```
 
-After the dry run succeeds, create an SSH-signed annotated `v<version>` tag at
-the verified release-prep merge commit using the fleet release key. Verify it
-with `.github/release-allowed-signers` before pushing. Never move an existing
-tag. The workflow requires that signed tag and reuses its frozen source;
-publishing still requires the explicit dispatch, not a tag-push trigger. `scripts/release-notes.py` validates
-the version constant against the requested tag. The shared workflow publishes
-the exact finalized changelog section, including its dated heading.
+The dry run builds, signs and verifies the main commit without creating a tag or release. Xcode 27 runners verify both architectures, including Intel under Rosetta.
+
+For an approved new release, use the prepared version throughout. After the dry run passes, check local and remote tags and `gh release list --limit 3 --json tagName`. Stop if the proposed tag or release exists. Create an SSH-signed annotated `v<version>` tag at the verified release-prep merge commit with the fleet release key, verify it with `.github/release-allowed-signers`, then push it. Dispatch the same workflow from protected `main` with the prepared version and `dry_run=false`. The workflow requires the signed tag and rebuilds its frozen source. Pushing a tag alone does not publish.
 
 Watch the exact run through completion. Retry failed jobs once for transient
 infrastructure errors; fix root causes otherwise. Retries reuse the immutable
