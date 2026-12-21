@@ -3,11 +3,8 @@ package main
 import (
 	"bufio"
 	"context"
-	"encoding/json"
 	"flag"
 	"fmt"
-	"io"
-	"math"
 	"os"
 	"strings"
 
@@ -16,16 +13,6 @@ import (
 	"github.com/steipete/metcli/internal/version"
 	"golang.org/x/term"
 )
-
-type outputItem struct {
-	URL       string `json:"url"`
-	Kind      string `json:"kind"`
-	IsVideo   bool   `json:"is_video"`
-	Shortcode string `json:"shortcode,omitempty"`
-	TakenAt   int64  `json:"taken_at,omitempty"`
-	Username  string `json:"username,omitempty"`
-	Caption   string `json:"caption,omitempty"`
-}
 
 func main() {
 	var (
@@ -79,7 +66,7 @@ func main() {
 		format = "inline"
 	}
 	if format == "auto" {
-		if isTerminal(os.Stdout) && inline.Detect() != inline.ProtocolNone {
+		if term.IsTerminal(int(os.Stdout.Fd())) && inline.Detect() != inline.ProtocolNone {
 			format = "inline"
 		} else {
 			format = "url"
@@ -129,26 +116,12 @@ func main() {
 
 	switch format {
 	case "json":
-		payload := make([]outputItem, 0, len(items))
-		for _, item := range items {
-			payload = append(payload, outputItem{
-				URL:       item.URL,
-				Kind:      item.Kind,
-				IsVideo:   item.IsVideo,
-				Shortcode: item.Shortcode,
-				TakenAt:   item.TakenAt,
-				Username:  item.Username,
-				Caption:   item.Caption,
-			})
-		}
-		encoded, err := json.MarshalIndent(payload, "", "  ")
-		if err != nil {
+		if err := instagram.WriteJSON(os.Stdout, items); err != nil {
 			fail(err)
 		}
-		_, _ = fmt.Fprintln(os.Stdout, string(encoded))
 	case "url":
-		for _, item := range items {
-			_, _ = fmt.Fprintln(os.Stdout, item.URL)
+		if err := instagram.WriteURLs(os.Stdout, items); err != nil {
+			fail(err)
 		}
 	case "inline":
 		renderInline(items, username, cookies, *colsFlag, *rowsFlag)
@@ -160,14 +133,13 @@ func main() {
 func renderInline(items []instagram.Item, username string, cookies instagram.CookieBundle, cols, rows int) {
 	protocol := inline.Detect()
 	if protocol == inline.ProtocolNone {
-		for _, item := range items {
-			_, _ = fmt.Fprintln(os.Stdout, item.URL)
+		if err := instagram.WriteURLs(os.Stdout, items); err != nil {
+			fail(err)
 		}
 		return
 	}
 
 	writer := bufio.NewWriter(os.Stdout)
-	defer writer.Flush()
 
 	client := instagram.ImageClient()
 	nextID := uint32(1)
@@ -185,14 +157,14 @@ func renderInline(items []instagram.Item, username string, cookies instagram.Coo
 		}
 		imageCols := cols
 		imageRows := rows
-		if imageRows == 0 && imageCols > 0 && width > 0 && height > 0 {
-			imageRows = estimateRows(imageCols, width, height)
+		if imageRows == 0 {
+			imageRows = inline.EstimateRows(imageCols, width, height, inline.CellAspectRatio())
 		}
 
 		switch protocol {
 		case inline.ProtocolIterm:
 			inline.SendItermInline(writer, inline.ItermFile{
-				Name:        instagram.InlineName(item),
+				Name:        instagram.InlineName(item.Shortcode),
 				Data:        data,
 				WidthCells:  imageCols,
 				HeightCells: imageRows,
@@ -206,29 +178,12 @@ func renderInline(items []instagram.Item, username string, cookies instagram.Coo
 			}
 			inline.SendKittyPNG(writer, nextID, pngData, imageCols, imageRows)
 			nextID++
-		default:
-			_, _ = fmt.Fprintln(os.Stdout, item.URL)
-			continue
 		}
-		_, _ = fmt.Fprintln(writer)
-		_ = writer.Flush()
+		fmt.Fprintln(writer)
+		if err := writer.Flush(); err != nil {
+			fail(err)
+		}
 	}
-}
-
-func estimateRows(cols, width, height int) int {
-	if cols <= 0 || width <= 0 || height <= 0 {
-		return 0
-	}
-	aspect := float64(height) / float64(width)
-	rows := float64(cols) * aspect * cellAspectRatio()
-	if rows < 1 {
-		rows = 1
-	}
-	return int(math.Round(rows))
-}
-
-func cellAspectRatio() float64 {
-	return inline.CellAspectRatio("METCLI_CELL_ASPECT", 0.5)
 }
 
 func parseNames(raw string) []string {
@@ -254,14 +209,6 @@ func parseNames(raw string) []string {
 		return instagram.DefaultCookieNames()
 	}
 	return out
-}
-
-func isTerminal(w io.Writer) bool {
-	file, ok := w.(*os.File)
-	if !ok {
-		return false
-	}
-	return term.IsTerminal(int(file.Fd()))
 }
 
 func fail(err error) {

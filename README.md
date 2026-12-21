@@ -1,5 +1,6 @@
 # metcli
-cli to get your data out of Meta. very WIP
+
+View Instagram profile and feed images in the terminal, or print image URLs and JSON.
 
 Download the [0.1.3 release](https://github.com/steipete/metcli/releases/tag/v0.1.3)
 for macOS, Linux, or Windows (Intel/AMD 64-bit or ARM64). Each archive contains
@@ -18,9 +19,7 @@ go install github.com/steipete/metcli/cmd/ig-profile@v0.1.3
 ```
 
 The source language minimum remains Go 1.25.0; `go.mod` selects patched Go
-1.27.4. CI tests Go 1.26.11 and 1.27.4. Release builds and Xcode 27 release checks
-use patched Go 1.26.11 to retain macOS 12 support and smoke-test Intel binaries
-under Rosetta.
+1.27.5. CI tests Go 1.26.12 and 1.27.5. Release builds use patched Go 1.26.12 to retain macOS 12 support. The macOS CI job runs each Intel snapshot binary under Rosetta.
 
 ```sh
 make test build
@@ -32,5 +31,11 @@ The smoke check requires Python 3 and exercises the built CLIs with a temporary,
 synthetic Chrome cookie database. It does not use your browser profile or Keychain.
 
 See [RELEASING.md](RELEASING.md) for the release procedure.
+
+## Image output
+
+Run `metcli instagram profile --help` or `metcli instagram feed --help` for output formats and grid options. When several image sizes are available, the feed uses the largest one with a nonempty URL. For inline images, `METCLI_CELL_ASPECT` sets the terminal cell width-to-height ratio. Values outside 0.1 through 2, including `NaN`, use the default of 0.5.
+
+If writing JSON, URLs or inline images fails, the command reports the error and exits unsuccessfully.
 
 Home-feed terminal text removes control characters from usernames and captions. Failed image downloads report the HTTP status without printing the host response body; JSON output retains escaped source text.

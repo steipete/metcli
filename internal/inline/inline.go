@@ -13,17 +13,6 @@ const (
 	ProtocolIterm
 )
 
-func (p Protocol) String() string {
-	switch p {
-	case ProtocolKitty:
-		return "kitty"
-	case ProtocolIterm:
-		return "iterm"
-	default:
-		return "none"
-	}
-}
-
 func Detect() Protocol {
 	return detectInline(os.Getenv)
 }

@@ -1,6 +1,11 @@
 package instagram
 
-import "testing"
+import (
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+)
 
 func TestItemCaption(t *testing.T) {
 	item := feedItem{
@@ -119,5 +124,54 @@ func TestPickBestCandidate(t *testing.T) {
 	}
 	if got := pickBestCandidate(candidates); got != "c" {
 		t.Fatalf("expected best candidate c, got %q", got)
+	}
+}
+
+func TestBestCandidateSkipsEmptyURLs(t *testing.T) {
+	got := pickBestCandidate([]imageCandidate{
+		{URL: " ", Width: 200, Height: 100},
+		{URL: " small ", Width: 40, Height: 30},
+		{URL: "same-size", Width: 30, Height: 40},
+	})
+	if got != "small" {
+		t.Fatalf("best usable URL = %q, want small", got)
+	}
+}
+
+func TestFeedPageSize(t *testing.T) {
+	for input, want := range map[int]int{-1: 50, 0: 50, 1: 1, 25: 25, 50: 50, 51: 50} {
+		if size := feedPageSize(input); size != want {
+			t.Errorf("page size %d: got %d, want %d", input, size, want)
+		}
+	}
+}
+
+type feedTransport func(*http.Request) (*http.Response, error)
+
+func (f feedTransport) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
+
+func TestBufferedHomeFeedPreservesOrderAndLimits(t *testing.T) {
+	original := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = original })
+	calls := 0
+	http.DefaultTransport = feedTransport(func(req *http.Request) (*http.Response, error) {
+		calls++
+		if req.URL.Query().Get("count") != "50" {
+			t.Fatalf("unexpected page size %s", req.URL.RawQuery)
+		}
+		var page string
+		switch req.URL.Query().Get("max_id") {
+		case "":
+			page = `{"items":[{"media_type":2,"thumbnail_url":"a"}],"more_available":true,"next_max_id":"second"}`
+		case "second":
+			page = `{"items":[{"media_type":2,"thumbnail_url":"a"},{"media_type":2,"thumbnail_url":"b"},{"media_type":2,"thumbnail_url":"c"}]}`
+		default:
+			t.Fatal("unexpected page")
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(page))}, nil
+	})
+	items, err := FetchHomeFeed(t.Context(), CookieBundle{}, 2, 0)
+	if err != nil || calls != 2 || len(items) != 2 || items[0].URL != "a" || items[1].URL != "b" {
+		t.Fatalf("got %v, %v after %d requests", items, err, calls)
 	}
 }

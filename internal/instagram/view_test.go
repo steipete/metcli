@@ -3,9 +3,11 @@ package instagram
 import (
 	"bytes"
 	"context"
+	"errors"
 	"image"
 	"image/color"
 	"image/png"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -90,5 +92,55 @@ func TestEnsurePNG(t *testing.T) {
 	}
 	if len(data) < 8 || !bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")) {
 		t.Fatalf("expected png header")
+	}
+}
+
+func TestItemOutput(t *testing.T) {
+	items := []Item{
+		{URL: "avatar", Kind: "avatar"},
+		{URL: "photo", Kind: "media", IsVideo: true, Shortcode: "abc", TakenAt: 1, Username: "demo", Caption: "a & b"},
+	}
+	var out bytes.Buffer
+	if err := WriteJSON(&out, items); err != nil {
+		t.Fatal(err)
+	}
+	const want = `[
+  {
+    "url": "avatar",
+    "kind": "avatar",
+    "is_video": false
+  },
+  {
+    "url": "photo",
+    "kind": "media",
+    "is_video": true,
+    "shortcode": "abc",
+    "taken_at": 1,
+    "username": "demo",
+    "caption": "a \u0026 b"
+  }
+]
+`
+	if out.String() != want {
+		t.Fatalf("unexpected JSON: %s", out.String())
+	}
+	out.Reset()
+	if err := WriteURLs(&out, items); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != "avatar\nphoto\n" {
+		t.Fatalf("unexpected URLs: %q", out.String())
+	}
+}
+
+type brokenWriter struct{}
+
+func (brokenWriter) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
+
+func TestItemOutputPropagatesWriteErrors(t *testing.T) {
+	for _, write := range []func(io.Writer, []Item) error{WriteJSON, WriteURLs} {
+		if err := write(brokenWriter{}, []Item{{URL: "demo"}}); !errors.Is(err, io.ErrClosedPipe) {
+			t.Fatalf("got %v, want closed pipe", err)
+		}
 	}
 }
