@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.4 - 2026-12-21
+
+**Highlights:** Keep feed images when the largest size has no URL, report failed JSON and URL writes, and include Go security fixes for HTTP and MIME.
 
 - Keep feed images when the largest candidate lacks a URL, and use the default terminal cell aspect ratio for NaN.
 - Report failed JSON and URL writes instead of silently losing output.
