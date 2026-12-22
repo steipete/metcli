@@ -48,8 +48,8 @@ func ParseUsername(input string) string {
 	if input == "" {
 		return ""
 	}
-	if strings.HasPrefix(input, "@") {
-		return strings.TrimPrefix(input, "@")
+	if after, ok := strings.CutPrefix(input, "@"); ok {
+		return strings.TrimSpace(after)
 	}
 	if !strings.Contains(input, "instagram.com") {
 		return input
