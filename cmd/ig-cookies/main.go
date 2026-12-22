@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/steipete/metcli/internal/cliopt"
 	"github.com/steipete/metcli/internal/version"
 	"github.com/steipete/sweetcookie"
 )
@@ -48,12 +49,17 @@ func main() {
 		_, _ = fmt.Fprintln(os.Stdout, "\nExamples:\n  ig-cookies --format json --out /tmp/ig-cookies.json\n  ig-cookies --profile Default\n  ig-cookies --names sessionid,csrftoken,ds_user_id,rur")
 	}
 
-	flag.Parse()
+	if err := cliopt.Parse(flag.CommandLine, os.Args[1:]); err != nil {
+		fail(err)
+	}
 	if *versionFlag {
 		fmt.Println("ig-cookies " + version.Version)
 		return
 	}
 
+	if flag.NArg() != 0 {
+		fail(fmt.Errorf("unexpected positional argument"))
+	}
 	format := strings.ToLower(strings.TrimSpace(*formatFlag))
 	if *jsonFlag {
 		format = "json"

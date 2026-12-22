@@ -35,6 +35,7 @@ func TestDownloadImageOmitsHostBody(t *testing.T) {
 
 func TestParseUsername(t *testing.T) {
 	cases := map[string]string{
+		"@   ":                               "",
 		"@sportg33k":                         "sportg33k",
 		" sportg33k ":                        "sportg33k",
 		"https://www.instagram.com/foo/":     "foo",

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/alecthomas/kong"
+	"github.com/steipete/metcli/internal/cliopt"
 	"github.com/steipete/metcli/internal/inline"
 	"github.com/steipete/metcli/internal/instagram"
 	"github.com/steipete/metcli/internal/version"
@@ -88,6 +89,26 @@ type InstagramHomeCmd struct {
 	Names         string `help:"comma-separated cookie names"`
 	GridFlags
 	PageGridSize int `help:"images per grid page (0 = auto)" default:"0"`
+}
+
+func (cli *CLI) Validate(ctx *kong.Context) error {
+	for _, path := range ctx.Path {
+		if path.Flag == nil {
+			continue
+		}
+		name := path.Flag.Name
+		switch name {
+		case "profile", "names", "source", "format":
+			if err := cliopt.Validate(name, ctx.Value(path).String()); err != nil {
+				return err
+			}
+		case "max":
+			if ctx.Value(path).Int() < 0 {
+				return fmt.Errorf("--max must be non-negative")
+			}
+		}
+	}
+	return nil
 }
 
 func main() {
@@ -232,9 +253,6 @@ func loadInstagramItems(
 	}
 
 	normalizedSource := strings.ToLower(strings.TrimSpace(source))
-	if normalizedSource == "" {
-		normalizedSource = "api"
-	}
 	switch normalizedSource {
 	case "main":
 		// keep profile.Media as-is

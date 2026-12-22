@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Reject blank selections, empty output paths and negative item limits before reading a profile. Report misplaced options in the standalone helpers.
+- Update Sweetcookie to 0.3.0 for Linux Flatpak profile support and safer URL errors.
+
 ## 0.1.4 - 2026-12-21
 
 **Highlights:** Keep feed images when the largest size has no URL, report failed JSON and URL writes, and include Go security fixes for HTTP and MIME.

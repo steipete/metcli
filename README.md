@@ -32,6 +32,8 @@ synthetic Chrome cookie database. It does not use your browser profile or Keycha
 
 See [RELEASING.md](RELEASING.md) for the release procedure.
 
+Pass options before the username with `ig-profile`. Omit an option to use its default. Explicit blank values for `--user`, `--profile`, `--names`, `--source`, `--format` and `--out` are errors. Each comma-separated name must be nonempty. Use `--max 0` for all items.
+
 ## Image output
 
 Run `metcli instagram profile --help` or `metcli instagram feed --help` for output formats and grid options. When several image sizes are available, the feed uses the largest one with a nonempty URL. For inline images, `METCLI_CELL_ASPECT` sets the terminal cell width-to-height ratio. Values outside 0.1 through 2, including `NaN`, use the default of 0.5.

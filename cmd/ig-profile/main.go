@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/steipete/metcli/internal/cliopt"
 	"github.com/steipete/metcli/internal/inline"
 	"github.com/steipete/metcli/internal/instagram"
 	"github.com/steipete/metcli/internal/version"
@@ -34,15 +35,23 @@ func main() {
 	flag.Usage = func() {
 		_, _ = fmt.Fprintln(os.Stdout, "ig-profile")
 		_, _ = fmt.Fprintln(os.Stdout, "\nUsage:\n  ig-profile [--format auto|inline|url|json] [--max N] [--avatar] [--profile <name|path>] <username|url>")
-		_, _ = fmt.Fprintln(os.Stdout, "\nExamples:\n  ig-profile sportg33k --inline\n  ig-profile https://www.instagram.com/sportg33k/ --format url\n  ig-profile --avatar --max 6 sportg33k")
+		_, _ = fmt.Fprintln(os.Stdout, "\nExamples:\n  ig-profile --inline sportg33k\n  ig-profile --format url https://www.instagram.com/sportg33k/\n  ig-profile --avatar --max 6 sportg33k")
 	}
 
-	flag.Parse()
+	if err := cliopt.Parse(flag.CommandLine, os.Args[1:]); err != nil {
+		fail(err)
+	}
 	if *versionFlag {
 		fmt.Println("ig-profile " + version.Version)
 		return
 	}
 
+	if flag.NArg() > 1 || (*userFlag != "" && flag.NArg() != 0) {
+		fail(fmt.Errorf("pass options before the username and specify only one user"))
+	}
+	if *maxFlag < 0 {
+		fail(fmt.Errorf("--max must be non-negative"))
+	}
 	username := strings.TrimSpace(*userFlag)
 	if username == "" {
 		args := flag.Args()
