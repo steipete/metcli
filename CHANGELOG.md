@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.5 - 2026-12-22
+
+**Highlights:** Blank profile and cookie selections now fail before metcli reads a profile. Sweetcookie 0.3.0 adds Linux Flatpak profile support and safer URL errors.
 
 - Reject blank selections, empty output paths and negative item limits before reading a profile. Report misplaced options in the standalone helpers.
 - Update Sweetcookie to 0.3.0 for Linux Flatpak profile support and safer URL errors.
