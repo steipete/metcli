@@ -61,9 +61,9 @@ git diff --exit-code -- go.mod go.sum
 make test build
 go vet ./...
 go build -o bin/ ./cmd/...
-python3 scripts/smoke.py bin 0.1.4
+python3 scripts/smoke.py bin 0.1.5
 python3 -m unittest discover -s scripts -p 'test_*.py'
-python3 scripts/release-notes.py v0.1.4
+python3 scripts/release-notes.py v0.1.5
 actionlint
 goreleaser check
 goreleaser build --snapshot --clean --parallelism=2
@@ -78,7 +78,7 @@ resulting `main` commit.
 For a non-publishing check, run the workflow on the current protected main head with its current version.
 
 ```sh
-gh workflow run release-unified.yml --ref main -f version=0.1.4 -f dry_run=true
+gh workflow run release-unified.yml --ref main -f version=0.1.5 -f dry_run=true
 ```
 
 The dry run builds, signs and verifies the main commit without creating a tag or release. The dry run verifies the signed archives for both architectures and checks that Rosetta is available. The separate macOS CI job runs each Intel snapshot binary with `--version` under Rosetta. Also run each signed Intel CLI with `arch -x86_64 ./<binary> --version` when verifying the downloaded archives.

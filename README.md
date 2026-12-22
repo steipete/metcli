@@ -2,7 +2,7 @@
 
 View Instagram profile and feed images in the terminal, or print image URLs and JSON.
 
-Download the [0.1.4 release](https://github.com/steipete/metcli/releases/tag/v0.1.4)
+Download the [0.1.5 release](https://github.com/steipete/metcli/releases/tag/v0.1.5)
 for macOS, Linux, or Windows (Intel/AMD 64-bit or ARM64). Each archive contains
 `metcli`, `ig-cookies`, and `ig-profile`; verify it against the release's
 `checksums.txt` before extracting the binaries into a directory on your PATH.
@@ -13,9 +13,9 @@ are Developer ID signed by Peter Steinberger and notarized by Apple, so direct
 downloads pass Gatekeeper. You can also install from source:
 
 ```sh
-go install github.com/steipete/metcli/cmd/metcli@v0.1.4
-go install github.com/steipete/metcli/cmd/ig-cookies@v0.1.4
-go install github.com/steipete/metcli/cmd/ig-profile@v0.1.4
+go install github.com/steipete/metcli/cmd/metcli@v0.1.5
+go install github.com/steipete/metcli/cmd/ig-cookies@v0.1.5
+go install github.com/steipete/metcli/cmd/ig-profile@v0.1.5
 ```
 
 The source language minimum remains Go 1.25.0; `go.mod` selects patched Go
