@@ -10,12 +10,25 @@ import sys
 import tempfile
 
 
+def expected_profile_warning(name, arguments, database, stderr):
+    if sys.platform != "win32" or name != "ig-cookies" or str(database) not in arguments:
+        return False
+    root = database.parent.parent
+    lines = stderr.splitlines()
+    return (
+        len(lines) == 2
+        and lines[0] == "[ig-cookies] sweetcookie warnings:"
+        and lines[1].startswith(f"- sweetcookie: master key read failed ({root}): open {root / 'Local State'}:")
+    )
+
+
 def main():
     binaries = Path(sys.argv[1]).resolve()
     expected_version = sys.argv[2] if len(sys.argv) > 2 else None
     with tempfile.TemporaryDirectory(prefix="metcli-smoke-") as temporary:
         fixture = Path(temporary)
-        database = fixture / "Cookies"
+        database = fixture / "Default" / "Cookies"
+        database.parent.mkdir()
         with closing(sqlite3.connect(database)) as connection, connection:
             connection.execute("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT)")
             connection.execute("INSERT INTO meta VALUES('version', '30')")
@@ -49,7 +62,7 @@ def main():
                 timeout=15,
                 check=True,
             )
-            if result.stderr:
+            if result.stderr and not expected_profile_warning(name, arguments, database, result.stderr):
                 raise RuntimeError(f"{name} emitted unexpected diagnostics: {result.stderr}")
             return result.stdout
 
