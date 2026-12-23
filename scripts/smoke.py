@@ -1,5 +1,6 @@
 """Exercise built CLIs using only synthetic browser data."""
 
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -9,13 +10,26 @@ import sys
 import tempfile
 
 
+def expected_profile_warning(name, arguments, database, stderr):
+    if sys.platform != "win32" or name != "ig-cookies" or str(database) not in arguments:
+        return False
+    root = database.parent.parent
+    lines = stderr.splitlines()
+    return (
+        len(lines) == 2
+        and lines[0] == "[ig-cookies] sweetcookie warnings:"
+        and lines[1].startswith(f"- sweetcookie: master key read failed ({root}): open {root / 'Local State'}:")
+    )
+
+
 def main():
     binaries = Path(sys.argv[1]).resolve()
     expected_version = sys.argv[2] if len(sys.argv) > 2 else None
     with tempfile.TemporaryDirectory(prefix="metcli-smoke-") as temporary:
         fixture = Path(temporary)
-        database = fixture / "Cookies"
-        with sqlite3.connect(database) as connection:
+        database = fixture / "Default" / "Cookies"
+        database.parent.mkdir()
+        with closing(sqlite3.connect(database)) as connection, connection:
             connection.execute("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT)")
             connection.execute("INSERT INTO meta VALUES('version', '30')")
             connection.execute(
@@ -48,7 +62,7 @@ def main():
                 timeout=15,
                 check=True,
             )
-            if result.stderr:
+            if result.stderr and not expected_profile_warning(name, arguments, database, result.stderr):
                 raise RuntimeError(f"{name} emitted unexpected diagnostics: {result.stderr}")
             return result.stdout
 
@@ -103,6 +117,46 @@ def main():
         )
         if header != "Cookie: csrftoken=synthetic-csrf\n":
             raise RuntimeError("cookie name filtering or header export failed")
+
+        output = fixture / "export.json"
+        if sys.platform == "darwin":
+            subprocess.run(
+                ["/bin/chmod", "+a", "everyone allow read,file_inherit,directory_inherit", str(fixture)],
+                check=True,
+            )
+        args = ["--profile", str(database), "--json", "--out", str(output)]
+        for existing in (False, True):
+            if existing:
+                output.write_text("old", encoding="utf-8")
+                output.chmod(0o644)
+            result = subprocess.run(
+                [str(binaries / "ig-cookies"), *args], env=environment,
+                text=True, capture_output=True, timeout=15, check=True,
+            )
+            if result.stdout or json.loads(output.read_text(encoding="utf-8")) != cookies:
+                raise RuntimeError("file export differs from standard output")
+            if os.name == "posix" and output.stat().st_mode & 0o777 != 0o600:
+                raise RuntimeError("expected owner-only file mode")
+            if sys.platform == "darwin":
+                listing = subprocess.check_output(["/bin/ls", "-le", str(output)], text=True)
+                if "inherited allow read" in listing:
+                    raise RuntimeError("unexpected inherited read permission")
+
+        if os.name == "posix":
+            if os.geteuid() != 0:
+                output.write_text("saved", encoding="utf-8")
+                output.chmod(0o400)
+                reject("ig-cookies", args, "output")
+                if output.read_text(encoding="utf-8") != "saved":
+                    raise RuntimeError("expected read-only export to stay unchanged")
+                output.chmod(0o600)
+            original = fixture / "original"
+            output.rename(original)
+            output.symlink_to(original)
+            original.write_text("original", encoding="utf-8")
+            reject("ig-cookies", args, "regular file")
+            if not output.is_symlink() or original.read_text(encoding="utf-8") != "original":
+                raise RuntimeError("expected original file and link to stay unchanged")
 
     print("CLI smoke passed: help, version, SQLite cookie JSON/header export, domain/name filtering")
 

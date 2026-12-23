@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Update Sweetcookie to 0.3.1 for stricter checks on blank selectors before profile access.
+- Use mode `0600` for `ig-cookies --out` on Unix. Use a volume with ownership enabled on macOS or access lists on Windows. Replacements require a writable regular file.
 
 ## 0.1.5 - 2026-12-22
 

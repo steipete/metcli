@@ -34,6 +34,8 @@ See [RELEASING.md](RELEASING.md) for the release procedure.
 
 Pass options before the username with `ig-profile`. Omit an option to use its default. Explicit blank values for `--user`, `--profile`, `--names`, `--source`, `--format` and `--out` are errors. Each comma-separated name must be nonempty. Use `--max 0` for all items.
 
+Use `ig-cookies --json --out ~/ig-cookies.json` to save an export in your home directory. Choose a private directory on a filesystem that enforces file permissions. The command replaces writable regular files and declines links and other special files. On Unix it uses mode `0600`. On macOS the volume must have ownership enabled. On Windows the file grants access only to the current user and the volume must support access lists. Choose a new filename instead of replacing an existing EFS-encrypted file. Without `--out`, it still prints to standard output.
+
 ## Image output
 
 Run `metcli instagram profile --help` or `metcli instagram feed --help` for output formats and grid options. When several image sizes are available, the feed uses the largest one with a nonempty URL. For inline images, `METCLI_CELL_ASPECT` sets the terminal cell width-to-height ratio. Values outside 0.1 through 2, including `NaN`, use the default of 0.5.

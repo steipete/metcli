@@ -46,7 +46,7 @@ func main() {
 		_, _ = fmt.Fprintln(os.Stdout, "ig-cookies")
 		_, _ = fmt.Fprintln(os.Stdout, "\nUsage:\n  ig-cookies [--format header|json] [--out <path>] [--profile <nameOrPath>] [--names <csv>]")
 		_, _ = fmt.Fprintf(os.Stdout, "\nDefaults:\n  --format header\n  --names %s\n", strings.Join(defaultNames, ","))
-		_, _ = fmt.Fprintln(os.Stdout, "\nExamples:\n  ig-cookies --format json --out /tmp/ig-cookies.json\n  ig-cookies --profile Default\n  ig-cookies --names sessionid,csrftoken,ds_user_id,rur")
+		_, _ = fmt.Fprintln(os.Stdout, "\nExamples:\n  ig-cookies --format json --out ~/ig-cookies.json\n  ig-cookies --profile Default\n  ig-cookies --names sessionid,csrftoken,ds_user_id,rur")
 	}
 
 	if err := cliopt.Parse(flag.CommandLine, os.Args[1:]); err != nil {
@@ -124,7 +124,7 @@ func main() {
 		if !filepath.IsAbs(resolved) {
 			resolved = filepath.Join(mustCwd(), resolved)
 		}
-		if err := os.WriteFile(resolved, []byte(output+"\n"), 0o644); err != nil {
+		if err := writeExport(resolved, output); err != nil {
 			fail(err)
 		}
 		_, _ = fmt.Fprintf(os.Stderr, "[ig-cookies] wrote %d cookies to %s\n", len(cookies), resolved)
@@ -132,6 +132,45 @@ func main() {
 	}
 
 	_, _ = fmt.Fprintln(os.Stdout, output)
+}
+
+func writeExport(path, output string) error {
+	info, err := os.Lstat(path)
+	if err == nil {
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("output must be a regular file: %s", path)
+		}
+		if err := checkWritable(path); err != nil {
+			return fmt.Errorf("cannot replace output %s: %w", path, err)
+		}
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+
+	dir, err := os.MkdirTemp(filepath.Dir(path), ".ig-cookies-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(dir)
+	if err := prepareExportDirectory(dir); err != nil {
+		return fmt.Errorf("prepare output directory: %w", err)
+	}
+
+	staged := filepath.Join(dir, "export")
+	file, err := createExportFile(staged)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(staged)
+	_, writeErr := fmt.Fprintln(file, output)
+	closeErr := file.Close()
+	if writeErr != nil {
+		return writeErr
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(staged, path)
 }
 
 func parseNames(raw string) []string {
