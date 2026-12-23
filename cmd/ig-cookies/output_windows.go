@@ -29,17 +29,41 @@ func createExportFile(path string) (*os.File, error) {
 		return nil, err
 	}
 	file := os.NewFile(uintptr(handle), path)
-	var flags uint32
-	err = windows.GetVolumeInformationByHandle(handle, nil, 0, nil, nil, &flags, nil, 0)
-	if err != nil || flags&windows.FILE_PERSISTENT_ACLS == 0 {
+	if err := verifyExportAccess(handle, user.User.Sid); err != nil {
 		file.Close()
 		os.Remove(path)
-		if err != nil {
-			return nil, err
-		}
-		return nil, errors.New("choose a volume with file permissions enabled")
+		return nil, err
 	}
 	return file, nil
+}
+
+func verifyExportAccess(handle windows.Handle, user *windows.SID) error {
+	sd, err := windows.GetSecurityInfo(handle, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
+	if err != nil {
+		return err
+	}
+	control, _, err := sd.Control()
+	if err != nil {
+		return err
+	}
+	acl, _, err := sd.DACL()
+	if err != nil {
+		return err
+	}
+	invalid := errors.New("output requires owner-only permissions")
+	if control&windows.SE_DACL_PROTECTED == 0 || acl == nil || acl.AceCount != 1 {
+		return invalid
+	}
+	var entry *windows.ACCESS_ALLOWED_ACE
+	if err := windows.GetAce(acl, 0, &entry); err != nil {
+		return err
+	}
+	if entry.Header.AceType != windows.ACCESS_ALLOWED_ACE_TYPE ||
+		entry.Header.AceFlags&windows.INHERIT_ONLY_ACE != 0 ||
+		!user.Equals((*windows.SID)(unsafe.Pointer(&entry.SidStart))) {
+		return invalid
+	}
+	return nil
 }
 
 func checkWritable(path string) error {
