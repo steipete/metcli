@@ -54,6 +54,19 @@ jobs:
           version: '~> v2'
           args: check
 
+  windows-output:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.5'
+      - name: Check CLI output on Windows
+        shell: bash
+        run: |
+          go build -o bin/ ./cmd/...
+          python scripts/smoke.py bin
+
   macos-release:
     name: macOS release targets
     runs-on: xcode-27
@@ -74,6 +87,11 @@ jobs:
         with:
           version: '~> v2'
           args: build --snapshot --clean --parallelism=2
+      - name: Check CLI output on macOS
+        run: |
+          go build -o "$RUNNER_TEMP/metcli-bin/" ./cmd/...
+          python3 scripts/smoke.py "$RUNNER_TEMP/metcli-bin"
+
       - name: Smoke-test both macOS architectures
         run: |
           arch -x86_64 /usr/bin/true || sudo softwareupdate --install-rosetta --agree-to-license
