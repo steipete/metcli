@@ -6,7 +6,7 @@ toolchain go1.27.5
 
 require (
 	github.com/alecthomas/kong v1.17.0
-	github.com/steipete/sweetcookie v0.3.0
+	github.com/steipete/sweetcookie v0.3.1
 	golang.org/x/image v0.45.0
 	golang.org/x/term v0.45.0
 )
